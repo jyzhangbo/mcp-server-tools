@@ -1,0 +1,14 @@
+# Node.js dependencies and build output for every MCP server
+**/node_modules/
+**/dist/
+
+# Local configuration and credentials
+**/.env
+**/.env.*
+!**/.env.example
+
+# Logs and common editor files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
