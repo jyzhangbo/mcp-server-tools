@@ -26,23 +26,25 @@ func (s *Service) Status() HTTPStatus {
 
 func (s *Service) StartHTTP(port int) error {
 	s.httpMu.Lock()
-	defer s.httpMu.Unlock()
+	if s.httpStatus.Running && s.httpStatus.Port == port && port != 0 {
+		s.httpMu.Unlock()
+		return nil
+	}
+	prevStop := s.httpStop
+	s.httpStop = nil
+	s.httpStatus.Running = false
+	s.httpMu.Unlock()
 
-	if s.httpStatus.Running {
-		if s.httpStatus.Port == port && port != 0 {
-			return nil
-		}
-		if s.httpStop != nil {
-			_ = s.httpStop(context.Background())
-		}
-		s.httpStatus.Running = false
-		s.httpStop = nil
+	if prevStop != nil {
+		_ = prevStop(context.Background())
 	}
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
+		s.httpMu.Lock()
 		s.httpStatus.Running = false
 		s.httpStatus.LastError = fmt.Sprintf("端口 %d 启动失败: %v", port, err)
+		s.httpMu.Unlock()
 		return err
 	}
 
@@ -73,15 +75,24 @@ func (s *Service) StartHTTP(port int) error {
 		}
 	}()
 
-	s.httpStop = func(ctx context.Context) error {
-		return httpSrv.Shutdown(ctx)
+	stopFn := func(ctx context.Context) error {
+		shutCtx, cancel := context.WithTimeout(ctx, 1*time.Second)
+		defer cancel()
+		if err := httpSrv.Shutdown(shutCtx); err != nil {
+			return httpSrv.Close()
+		}
+		return nil
 	}
+
+	s.httpMu.Lock()
+	s.httpStop = stopFn
 	s.httpStatus = HTTPStatus{
 		Running:   true,
 		Port:      actualPort,
 		URL:       fmt.Sprintf("http://127.0.0.1:%d/mcp", actualPort),
 		LastError: "",
 	}
+	s.httpMu.Unlock()
 	return nil
 }
 
@@ -95,7 +106,5 @@ func (s *Service) StopHTTP(ctx context.Context) error {
 	if stop == nil {
 		return nil
 	}
-	shutCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	return stop(shutCtx)
+	return stop(ctx)
 }

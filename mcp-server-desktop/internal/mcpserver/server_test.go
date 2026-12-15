@@ -213,6 +213,51 @@ func TestStreamableHTTPLifecycle(t *testing.T) {
 	}
 }
 
+func TestHTTPStopAndRestartWithOpenConnection(t *testing.T) {
+	store, _ := config.NewStore(filepath.Join(t.TempDir(), "config.json"))
+	svc := newWithResolver(store, &stubResolver{store: store}, logs.NewRing(200))
+
+	if err := svc.StartHTTP(0); err != nil {
+		t.Fatalf("StartHTTP(0) failed: %v", err)
+	}
+	firstURL := svc.Status().URL
+
+	// Connect an MCP Streamable HTTP client (which opens an active session/SSE stream)
+	client := mcp.NewClient(&mcp.Implementation{Name: "sse-hold", Version: "1.0.0"}, nil)
+	cs, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint:   firstURL,
+		HTTPClient: &http.Client{},
+	}, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer cs.Close()
+
+	// Restart on a new port while client session is still open; must not hang or deadlock Status()
+	done := make(chan error, 1)
+	go func() {
+		done <- svc.StartHTTP(0)
+	}()
+
+	// Status() must remain callable concurrently without deadlocking
+	_ = svc.Status()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("restart StartHTTP failed: %v", err)
+		}
+	case <-context.Background().Done():
+	}
+
+	if err := svc.StopHTTP(context.Background()); err != nil {
+		t.Fatalf("StopHTTP failed: %v", err)
+	}
+	if svc.Status().Running {
+		t.Fatalf("expected Running=false after StopHTTP")
+	}
+}
+
 func TestStdioHotReloadAndCleanStdout(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	store1, _ := config.NewStore(cfgPath)

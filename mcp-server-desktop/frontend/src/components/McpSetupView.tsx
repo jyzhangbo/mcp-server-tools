@@ -49,6 +49,8 @@ export function McpSetupView({ config, status, snippets, onStatusChange, onNotif
       onNotify('ok', st.running ? `HTTP MCP 服务已启动 (${st.url})` : 'HTTP MCP 服务已停止');
     } catch (e) {
       onNotify('err', String(e));
+      const latest = await api.getServerStatus().catch(() => null);
+      if (latest) await onStatusChange(latest);
     } finally {
       setBusy(false);
     }
@@ -67,6 +69,8 @@ export function McpSetupView({ config, status, snippets, onStatusChange, onNotif
       onNotify('ok', `端口已更新为 ${p}`);
     } catch (e) {
       onNotify('err', String(e));
+      const latest = await api.getServerStatus().catch(() => null);
+      if (latest) await onStatusChange(latest);
     } finally {
       setBusy(false);
     }

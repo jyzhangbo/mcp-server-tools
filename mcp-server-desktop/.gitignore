@@ -1,4 +1,9 @@
 build/bin/
+build/appicon.png
+build/windows/info.json
+build/windows/wails.exe.manifest
 frontend/node_modules/
 frontend/dist/
+frontend/wailsjs/
+frontend/tsconfig.tsbuildinfo
 *.syso
