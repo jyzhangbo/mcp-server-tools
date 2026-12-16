@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"mcp-server-desktop/internal/config"
-	"mcp-server-desktop/internal/db"
-	"mcp-server-desktop/internal/logs"
+	"mcp-server-data/internal/config"
+	"mcp-server-data/internal/db"
+	"mcp-server-data/internal/logs"
 )
 
 type dbResolver interface {

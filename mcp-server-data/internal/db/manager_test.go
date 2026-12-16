@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"mcp-server-desktop/internal/config"
+	"mcp-server-data/internal/config"
 )
 
 type recordedQuery struct {

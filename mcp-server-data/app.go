@@ -8,12 +8,12 @@ import (
 	"sync/atomic"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-	"mcp-server-desktop/internal/config"
-	"mcp-server-desktop/internal/crypto"
-	"mcp-server-desktop/internal/db"
-	"mcp-server-desktop/internal/logs"
-	"mcp-server-desktop/internal/mcpserver"
-	"mcp-server-desktop/internal/tray"
+	"mcp-server-data/internal/config"
+	"mcp-server-data/internal/crypto"
+	"mcp-server-data/internal/db"
+	"mcp-server-data/internal/logs"
+	"mcp-server-data/internal/mcpserver"
+	"mcp-server-data/internal/tray"
 )
 
 type ConnectionDTO struct {

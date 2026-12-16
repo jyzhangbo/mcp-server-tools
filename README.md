@@ -6,7 +6,7 @@
 
 | 目录 | 说明 |
 | --- | --- |
-| [mcp-server-data](./mcp-server-data) | 通过 stdio 提供 MySQL 只读查询的 MCP Server |
+| [mcp-server-data](./mcp-server-data) | 基于 Go + Wails v2 的单文件桌面 MCP Server（`mcp-server-db.exe`），支持 MySQL 8.0+ 与 StarRocks 分组多连接管理、按类型独立默认连接、系统托盘以及 Streamable HTTP / stdio 双模式只读查询 |
 
 ## 项目结构
 

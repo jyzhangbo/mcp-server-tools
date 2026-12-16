@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	"mcp-server-desktop/internal/config"
+	"mcp-server-data/internal/config"
 )
 
 type DataResult struct {

@@ -12,8 +12,8 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"mcp-server-desktop/internal/config"
-	"mcp-server-desktop/internal/tray"
+	"mcp-server-data/internal/config"
+	"mcp-server-data/internal/tray"
 )
 
 //go:embed all:frontend/dist

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"sync"
 
-	"mcp-server-desktop/internal/config"
+	"mcp-server-data/internal/config"
 )
 
 type adapterFactory func(cfg config.ConnectionConfig, password string) (Database, error)

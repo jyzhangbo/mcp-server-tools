@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"mcp-server-desktop/internal/config"
-	"mcp-server-desktop/internal/sqlval"
+	"mcp-server-data/internal/config"
+	"mcp-server-data/internal/sqlval"
 )
 
 type StarRocksAdapter struct {

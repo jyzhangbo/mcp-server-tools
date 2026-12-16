@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"mcp-server-desktop/internal/crypto"
+	"mcp-server-data/internal/crypto"
 )
 
 type DBType string

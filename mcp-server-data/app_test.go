@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"mcp-server-desktop/internal/config"
+	"mcp-server-data/internal/config"
 )
 
 func TestGetClientSnippets(t *testing.T) {

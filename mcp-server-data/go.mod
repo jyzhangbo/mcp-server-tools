@@ -1,4 +1,4 @@
-module mcp-server-desktop
+module mcp-server-data
 
 go 1.27.5
 
