@@ -34,19 +34,19 @@ jobs:
           $env:CGO_ENABLED = "0"
           go install github.com/wailsapp/wails/v2/cmd/wails@latest
 
-      - name: Run Go Tests
-        shell: pwsh
-        working-directory: mcp-server-data
-        run: |
-          $env:CGO_ENABLED = "0"
-          go test ./... -count=1
-
       - name: Build Frontend
         shell: pwsh
         working-directory: mcp-server-data/frontend
         run: |
           npm ci
           npm run build
+
+      - name: Run Go Tests
+        shell: pwsh
+        working-directory: mcp-server-data
+        run: |
+          $env:CGO_ENABLED = "0"
+          go test ./... -count=1
 
       - name: Build Windows Executable
         shell: pwsh
