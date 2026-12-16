@@ -17,27 +17,27 @@ export function ConnectionModal({ mode, initial, onClose, onSaved, onNotify }: P
   );
   const [type, setType] = useState<DBType>(initial?.type ?? 'mysql');
   const [host, setHost] = useState(initial?.host ?? '127.0.0.1');
-  const [port, setPort] = useState(initial?.port ?? 3306);
+  const [port, setPort] = useState(String(initial?.port ?? 3306));
   const [database, setDatabase] = useState(initial?.database ?? '');
   const [username, setUsername] = useState(initial?.username ?? 'mcp_readonly');
   const [password, setPassword] = useState('');
   const [remark, setRemark] = useState(initial?.remark ?? '');
   const [tlsMode, setTlsMode] = useState<TLSMode>(initial?.tlsMode ?? 'preferred');
   const [sslCaPath, setSslCaPath] = useState(initial?.sslCaPath ?? '');
-  const [poolSize, setPoolSize] = useState(initial?.poolSize ?? 5);
-  const [connectTimeoutMs, setConnectTimeoutMs] = useState(initial?.connectTimeoutMs ?? 10000);
-  const [queryTimeoutMs, setQueryTimeoutMs] = useState(initial?.queryTimeoutMs ?? 30000);
-  const [maxRows, setMaxRows] = useState(initial?.maxRows ?? 1000);
+  const [poolSize, setPoolSize] = useState(String(initial?.poolSize ?? 5));
+  const [connectTimeoutMs, setConnectTimeoutMs] = useState(String(initial?.connectTimeoutMs ?? 10000));
+  const [queryTimeoutMs, setQueryTimeoutMs] = useState(String(initial?.queryTimeoutMs ?? 30000));
+  const [maxRows, setMaxRows] = useState(String(initial?.maxRows ?? 1000));
   const [showAdv, setShowAdv] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const handleTypeChange = (next: DBType) => {
     setType(next);
-    if (next === 'starrocks' && port === 3306) {
-      setPort(9030);
+    if (next === 'starrocks' && port === '3306') {
+      setPort('9030');
       if (tlsMode === 'preferred') setTlsMode('disabled');
-    } else if (next === 'mysql' && port === 9030) {
-      setPort(3306);
+    } else if (next === 'mysql' && port === '9030') {
+      setPort('3306');
       if (tlsMode === 'disabled') setTlsMode('preferred');
     }
   };
@@ -86,11 +86,11 @@ export function ConnectionModal({ mode, initial, onClose, onSaved, onNotify }: P
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop">
+      <div className="modal">
         <div className="modal-header">
           <h3>{isEdit ? '编辑数据库连接' : mode === 'copy' ? '复制数据库连接' : '新增数据库连接'}</h3>
-          <button className="btn btn-sm" onClick={onClose}>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={onClose}>
             <X size={15} />
           </button>
         </div>
@@ -114,7 +114,7 @@ export function ConnectionModal({ mode, initial, onClose, onSaved, onNotify }: P
             </div>
             <div className="field">
               <label>端口 *</label>
-              <input type="number" value={port} onChange={(e) => setPort(Number(e.target.value))} />
+              <input type="number" value={port} onChange={(e) => setPort(e.target.value)} />
             </div>
             <div className="field">
               <label>数据库名 *</label>
@@ -157,7 +157,7 @@ export function ConnectionModal({ mode, initial, onClose, onSaved, onNotify }: P
               </div>
               <div className="field">
                 <label>最大连接数 (1-50)</label>
-                <input type="number" value={poolSize} onChange={(e) => setPoolSize(Number(e.target.value))} />
+                <input type="number" value={poolSize} onChange={(e) => setPoolSize(e.target.value)} />
               </div>
               {tlsMode === 'verify-ca' && (
                 <div className="field full">
@@ -167,15 +167,15 @@ export function ConnectionModal({ mode, initial, onClose, onSaved, onNotify }: P
               )}
               <div className="field">
                 <label>连接超时 (ms)</label>
-                <input type="number" value={connectTimeoutMs} onChange={(e) => setConnectTimeoutMs(Number(e.target.value))} />
+                <input type="number" value={connectTimeoutMs} onChange={(e) => setConnectTimeoutMs(e.target.value)} />
               </div>
               <div className="field">
                 <label>查询超时 (ms)</label>
-                <input type="number" value={queryTimeoutMs} onChange={(e) => setQueryTimeoutMs(Number(e.target.value))} />
+                <input type="number" value={queryTimeoutMs} onChange={(e) => setQueryTimeoutMs(e.target.value)} />
               </div>
               <div className="field">
                 <label>单次最大返回行数 (1-1000)</label>
-                <input type="number" value={maxRows} onChange={(e) => setMaxRows(Number(e.target.value))} />
+                <input type="number" value={maxRows} onChange={(e) => setMaxRows(e.target.value)} />
               </div>
             </div>
           )}
@@ -187,7 +187,7 @@ export function ConnectionModal({ mode, initial, onClose, onSaved, onNotify }: P
             测试连接
           </button>
           <div className="toolbar">
-            <button className="btn" onClick={onClose}>
+            <button type="button" className="btn" disabled={busy} onClick={onClose}>
               取消
             </button>
             <button className="btn btn-primary" disabled={busy} onClick={handleSave}>
