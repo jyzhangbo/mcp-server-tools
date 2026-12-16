@@ -45,8 +45,8 @@ type stubResolver struct {
 	store *config.Store
 }
 
-func (r *stubResolver) Get(name string) (db.Database, string, error) {
-	cfg, _, err := r.store.ResolveConnection(name)
+func (r *stubResolver) Get(name string, dbType config.DBType) (db.Database, string, error) {
+	cfg, _, err := r.store.ResolveConnection(name, dbType)
 	if err != nil {
 		return nil, "", err
 	}
@@ -135,6 +135,30 @@ func TestToolRoutingDefaultAndNamed(t *testing.T) {
 	}
 	if !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"connection":"bi-sr"`) {
 		t.Fatalf("expected bi-sr, got %s", res.Content[0].(*mcp.TextContent).Text)
+	}
+
+	// Route by dbType="starrocks" -> uses starrocks default (bi-sr)
+	res, err = cs.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "test_connection",
+		Arguments: map[string]any{"dbType": "starrocks"},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("dbType starrocks test_connection failed: err=%v res=%+v", err, res)
+	}
+	if !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"connection":"bi-sr"`) {
+		t.Fatalf("expected bi-sr via dbType=starrocks, got %s", res.Content[0].(*mcp.TextContent).Text)
+	}
+
+	// Route by dbType="mysql" -> uses mysql default (prod-mysql)
+	res, err = cs.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "test_connection",
+		Arguments: map[string]any{"dbType": "mysql"},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("dbType mysql test_connection failed: err=%v res=%+v", err, res)
+	}
+	if !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"connection":"prod-mysql"`) {
+		t.Fatalf("expected prod-mysql via dbType=mysql, got %s", res.Content[0].(*mcp.TextContent).Text)
 	}
 
 	// Missing connection

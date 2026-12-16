@@ -34,10 +34,11 @@ type ConnectionDTO struct {
 }
 
 type AppConfigDTO struct {
-	ConfigPath        string                  `json:"configPath"`
-	HTTPServer        config.HTTPServerConfig `json:"httpServer"`
-	DefaultConnection string                  `json:"defaultConnection"`
-	Connections       []ConnectionDTO         `json:"connections"`
+	ConfigPath         string                   `json:"configPath"`
+	HTTPServer         config.HTTPServerConfig  `json:"httpServer"`
+	DefaultConnection  string                   `json:"defaultConnection"`
+	DefaultConnections map[config.DBType]string `json:"defaultConnections"`
+	Connections        []ConnectionDTO          `json:"connections"`
 }
 
 type ClientSnippet struct {
@@ -161,10 +162,11 @@ func (a *App) toDTO(cfg config.Config) AppConfigDTO {
 		})
 	}
 	return AppConfigDTO{
-		ConfigPath:        a.store.Path(),
-		HTTPServer:        cfg.HTTPServer,
-		DefaultConnection: cfg.DefaultConnection,
-		Connections:       conns,
+		ConfigPath:         a.store.Path(),
+		HTTPServer:         cfg.HTTPServer,
+		DefaultConnection:  cfg.DefaultConnection,
+		DefaultConnections: cfg.DefaultConnections,
+		Connections:        conns,
 	}
 }
 

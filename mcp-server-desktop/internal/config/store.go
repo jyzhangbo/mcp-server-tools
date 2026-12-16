@@ -52,10 +52,11 @@ type ConnectionConfig struct {
 }
 
 type Config struct {
-	Version           int                `json:"version"`
-	HTTPServer        HTTPServerConfig   `json:"httpServer"`
-	DefaultConnection string             `json:"defaultConnection"`
-	Connections       []ConnectionConfig `json:"connections"`
+	Version            int                `json:"version"`
+	HTTPServer         HTTPServerConfig   `json:"httpServer"`
+	DefaultConnection  string             `json:"defaultConnection"`
+	DefaultConnections map[DBType]string  `json:"defaultConnections"`
+	Connections        []ConnectionConfig `json:"connections"`
 }
 
 // ConnectionInput is used by UI/tests to create or update a connection.
@@ -94,7 +95,8 @@ func defaultConfig() Config {
 			Enabled: true,
 			Port:    18080,
 		},
-		Connections: []ConnectionConfig{},
+		DefaultConnections: map[DBType]string{},
+		Connections:        []ConnectionConfig{},
 	}
 }
 
@@ -156,10 +158,47 @@ func (s *Store) loadLocked() error {
 	if loaded.Connections == nil {
 		loaded.Connections = []ConnectionConfig{}
 	}
+	reconcileDefaults(&loaded)
 	s.cfg = loaded
 	s.lastMod = info.ModTime()
 	s.lastSize = info.Size()
 	return nil
+}
+
+func reconcileDefaults(c *Config) {
+	if c.DefaultConnections == nil {
+		c.DefaultConnections = map[DBType]string{}
+	}
+	byName := make(map[string]ConnectionConfig, len(c.Connections))
+	firstByType := make(map[DBType]string)
+	for _, conn := range c.Connections {
+		byName[conn.Name] = conn
+		if _, ok := firstByType[conn.Type]; !ok {
+			firstByType[conn.Type] = conn.Name
+		}
+	}
+	// Migrate legacy DefaultConnection if its type has no default yet
+	if defConn, ok := byName[c.DefaultConnection]; ok {
+		if c.DefaultConnections[defConn.Type] == "" {
+			c.DefaultConnections[defConn.Type] = defConn.Name
+		}
+	} else {
+		c.DefaultConnection = ""
+	}
+	// Clean stale type defaults and fill missing ones with first connection of that type
+	for t, name := range c.DefaultConnections {
+		if conn, ok := byName[name]; !ok || conn.Type != t {
+			delete(c.DefaultConnections, t)
+		}
+	}
+	for t, first := range firstByType {
+		if c.DefaultConnections[t] == "" {
+			c.DefaultConnections[t] = first
+		}
+	}
+	if c.DefaultConnection == "" && len(c.Connections) > 0 {
+		c.DefaultConnection = c.Connections[0].Name
+	}
 }
 
 func (s *Store) saveLocked() error {
@@ -198,6 +237,10 @@ func (s *Store) saveLocked() error {
 
 func cloneConfig(c Config) Config {
 	out := c
+	out.DefaultConnections = make(map[DBType]string, len(c.DefaultConnections))
+	for k, v := range c.DefaultConnections {
+		out.DefaultConnections[k] = v
+	}
 	out.Connections = make([]ConnectionConfig, len(c.Connections))
 	copy(out.Connections, c.Connections)
 	return out
@@ -381,18 +424,32 @@ func (s *Store) UpsertConnection(in ConnectionInput) (Config, error) {
 	}
 
 	if existingIdx >= 0 {
-		oldName := s.cfg.Connections[existingIdx].Name
+		oldConn := s.cfg.Connections[existingIdx]
 		s.cfg.Connections[existingIdx] = conn
-		if s.cfg.DefaultConnection == oldName {
+		if s.cfg.DefaultConnection == oldConn.Name {
 			s.cfg.DefaultConnection = conn.Name
+		}
+		if s.cfg.DefaultConnections[oldConn.Type] == oldConn.Name {
+			if oldConn.Type == conn.Type {
+				s.cfg.DefaultConnections[conn.Type] = conn.Name
+			} else {
+				delete(s.cfg.DefaultConnections, oldConn.Type)
+			}
 		}
 	} else {
 		s.cfg.Connections = append(s.cfg.Connections, conn)
 	}
 
+	if s.cfg.DefaultConnections == nil {
+		s.cfg.DefaultConnections = map[DBType]string{}
+	}
+	if s.cfg.DefaultConnections[conn.Type] == "" || in.SetAsDefault {
+		s.cfg.DefaultConnections[conn.Type] = conn.Name
+	}
 	if s.cfg.DefaultConnection == "" || in.SetAsDefault {
 		s.cfg.DefaultConnection = conn.Name
 	}
+	reconcileDefaults(&s.cfg)
 
 	if err := s.saveLocked(); err != nil {
 		return Config{}, err
@@ -414,14 +471,15 @@ func (s *Store) DeleteConnection(name string) (Config, error) {
 	if idx < 0 {
 		return Config{}, fmt.Errorf("未找到连接 %q", name)
 	}
+	deleted := s.cfg.Connections[idx]
 	s.cfg.Connections = append(s.cfg.Connections[:idx], s.cfg.Connections[idx+1:]...)
-	if s.cfg.DefaultConnection == name {
-		if len(s.cfg.Connections) > 0 {
-			s.cfg.DefaultConnection = s.cfg.Connections[0].Name
-		} else {
-			s.cfg.DefaultConnection = ""
-		}
+	if s.cfg.DefaultConnections[deleted.Type] == name {
+		delete(s.cfg.DefaultConnections, deleted.Type)
 	}
+	if s.cfg.DefaultConnection == name {
+		s.cfg.DefaultConnection = ""
+	}
+	reconcileDefaults(&s.cfg)
 	if err := s.saveLocked(); err != nil {
 		return Config{}, err
 	}
@@ -432,9 +490,11 @@ func (s *Store) SetDefault(name string) (Config, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	var targetConn ConnectionConfig
 	found := false
 	for _, c := range s.cfg.Connections {
 		if c.Name == name {
+			targetConn = c
 			found = true
 			break
 		}
@@ -442,6 +502,10 @@ func (s *Store) SetDefault(name string) (Config, error) {
 	if !found {
 		return Config{}, fmt.Errorf("未找到连接 %q", name)
 	}
+	if s.cfg.DefaultConnections == nil {
+		s.cfg.DefaultConnections = map[DBType]string{}
+	}
+	s.cfg.DefaultConnections[targetConn.Type] = name
 	s.cfg.DefaultConnection = name
 	if err := s.saveLocked(); err != nil {
 		return Config{}, err
@@ -463,20 +527,32 @@ func (s *Store) UpdateHTTPServer(cfg HTTPServerConfig) (Config, error) {
 	return cloneConfig(s.cfg), nil
 }
 
-func (s *Store) ResolveConnection(name string) (ConnectionConfig, string, error) {
+func (s *Store) ResolveConnection(name string, dbType DBType) (ConnectionConfig, string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	target := strings.TrimSpace(name)
+	reqType := DBType(strings.ToLower(strings.TrimSpace(string(dbType))))
+
 	if target == "" {
-		target = s.cfg.DefaultConnection
+		if reqType != "" {
+			if reqType != DBTypeMySQL && reqType != DBTypeStarRocks {
+				return ConnectionConfig{}, "", fmt.Errorf("不支持的数据库类型 %q，仅支持 mysql 或 starrocks", dbType)
+			}
+			target = s.cfg.DefaultConnections[reqType]
+			if target == "" {
+				return ConnectionConfig{}, "", fmt.Errorf("尚未配置 %s 类型的默认连接，请先打开桌面端添加 %s 连接", reqType, reqType)
+			}
+		} else {
+			target = s.cfg.DefaultConnection
+		}
 	}
 	if target == "" {
 		return ConnectionConfig{}, "", errors.New("尚未配置任何数据库连接，请先打开桌面端添加并设置默认连接")
 	}
 	names := make([]string, 0, len(s.cfg.Connections))
 	for _, c := range s.cfg.Connections {
-		names = append(names, c.Name)
+		names = append(names, fmt.Sprintf("%s(%s)", c.Name, c.Type))
 		if c.Name == target {
 			pwd, err := crypto.Decrypt(c.PasswordEncrypted)
 			if err != nil {

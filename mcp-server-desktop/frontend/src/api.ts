@@ -46,6 +46,7 @@ export interface AppConfigDTO {
   configPath: string;
   httpServer: HTTPServerConfig;
   defaultConnection: string;
+  defaultConnections: Record<string, string>;
   connections: ConnectionDTO[];
 }
 

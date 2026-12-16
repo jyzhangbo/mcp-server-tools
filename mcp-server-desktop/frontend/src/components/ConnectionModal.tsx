@@ -5,24 +5,26 @@ import { api, type AppConfigDTO, type ConnectionDTO, type ConnectionInput, type 
 interface Props {
   mode: 'add' | 'edit' | 'copy';
   initial?: ConnectionDTO;
+  defaultType?: DBType;
   onClose: () => void;
-  onSaved: (cfg: AppConfigDTO, msg: string) => void;
+  onSaved: (cfg: AppConfigDTO, savedType: DBType, msg: string) => void;
   onNotify: (kind: 'ok' | 'err', text: string) => void;
 }
 
-export function ConnectionModal({ mode, initial, onClose, onSaved, onNotify }: Props) {
+export function ConnectionModal({ mode, initial, defaultType, onClose, onSaved, onNotify }: Props) {
   const isEdit = mode === 'edit';
+  const initType: DBType = initial?.type ?? defaultType ?? 'mysql';
   const [name, setName] = useState(
     mode === 'copy' && initial ? `${initial.name}-copy` : initial?.name ?? ''
   );
-  const [type, setType] = useState<DBType>(initial?.type ?? 'mysql');
+  const [type, setType] = useState<DBType>(initType);
   const [host, setHost] = useState(initial?.host ?? '127.0.0.1');
-  const [port, setPort] = useState(String(initial?.port ?? 3306));
+  const [port, setPort] = useState(String(initial?.port ?? (initType === 'starrocks' ? 9030 : 3306)));
   const [database, setDatabase] = useState(initial?.database ?? '');
   const [username, setUsername] = useState(initial?.username ?? 'mcp_readonly');
   const [password, setPassword] = useState('');
   const [remark, setRemark] = useState(initial?.remark ?? '');
-  const [tlsMode, setTlsMode] = useState<TLSMode>(initial?.tlsMode ?? 'preferred');
+  const [tlsMode, setTlsMode] = useState<TLSMode>(initial?.tlsMode ?? (initType === 'starrocks' ? 'disabled' : 'preferred'));
   const [sslCaPath, setSslCaPath] = useState(initial?.sslCaPath ?? '');
   const [poolSize, setPoolSize] = useState(String(initial?.poolSize ?? 5));
   const [connectTimeoutMs, setConnectTimeoutMs] = useState(String(initial?.connectTimeoutMs ?? 10000));
@@ -77,7 +79,7 @@ export function ConnectionModal({ mode, initial, onClose, onSaved, onNotify }: P
     setBusy(true);
     try {
       const next = await api.saveConnection(buildInput());
-      onSaved(next, isEdit ? `已更新连接「${name.trim()}」` : `已添加连接「${name.trim()}」`);
+      onSaved(next, type, isEdit ? `已更新连接「${name.trim()}」` : `已添加连接「${name.trim()}」`);
     } catch (e) {
       onNotify('err', String(e));
     } finally {

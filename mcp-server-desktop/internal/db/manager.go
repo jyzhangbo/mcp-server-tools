@@ -52,8 +52,8 @@ func configFingerprint(c config.ConnectionConfig) string {
 	return string(b)
 }
 
-func (m *Manager) Get(connectionName string) (Database, string, error) {
-	cfg, password, err := m.store.ResolveConnection(connectionName)
+func (m *Manager) Get(connectionName string, dbType config.DBType) (Database, string, error) {
+	cfg, password, err := m.store.ResolveConnection(connectionName, dbType)
 	if err != nil {
 		return nil, "", err
 	}

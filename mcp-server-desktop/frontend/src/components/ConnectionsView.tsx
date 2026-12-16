@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Copy, Database, Edit3, Plus, Search, Star, Trash2, Zap } from 'lucide-react';
-import { api, type AppConfigDTO, type ConnectionDTO, type ConnectionInput } from '../api';
+import { api, type AppConfigDTO, type ConnectionDTO, type ConnectionInput, type DBType } from '../api';
 import { ConnectionModal } from './ConnectionModal';
 
 interface Props {
@@ -9,13 +9,27 @@ interface Props {
   onNotify: (kind: 'ok' | 'err', text: string) => void;
 }
 
+const DB_TABS: { type: DBType; label: string; desc: string; dotClass: string }[] = [
+  { type: 'mysql', label: 'MySQL', desc: 'MySQL 8.0+ 只读连接', dotClass: 'mysql' },
+  { type: 'starrocks', label: 'StarRocks', desc: 'StarRocks OLAP 只读连接', dotClass: 'starrocks' },
+];
+
 export function ConnectionsView({ config, onConfigChange, onNotify }: Props) {
+  const [activeType, setActiveType] = useState<DBType>('mysql');
   const [keyword, setKeyword] = useState('');
-  const [modalState, setModalState] = useState<{ mode: 'add' | 'edit' | 'copy'; conn?: ConnectionDTO } | null>(null);
+  const [modalState, setModalState] = useState<{ mode: 'add' | 'edit' | 'copy'; conn?: ConnectionDTO; defaultType?: DBType } | null>(null);
   const [testingName, setTestingName] = useState<string | null>(null);
 
-  const list = useMemo(() => {
+  const counts = useMemo(() => {
     const conns = config?.connections ?? [];
+    return {
+      mysql: conns.filter((c) => c.type === 'mysql').length,
+      starrocks: conns.filter((c) => c.type === 'starrocks').length,
+    };
+  }, [config]);
+
+  const list = useMemo(() => {
+    const conns = (config?.connections ?? []).filter((c) => c.type === activeType);
     const kw = keyword.trim().toLowerCase();
     if (!kw) return conns;
     return conns.filter(
@@ -25,13 +39,16 @@ export function ConnectionsView({ config, onConfigChange, onNotify }: Props) {
         c.database.toLowerCase().includes(kw) ||
         c.remark.toLowerCase().includes(kw)
     );
-  }, [config, keyword]);
+  }, [config, activeType, keyword]);
+
+  const typeDefaultName = config?.defaultConnections?.[activeType] ?? '';
+  const activeMeta = DB_TABS.find((t) => t.type === activeType)!;
 
   const handleSetDefault = async (name: string) => {
     try {
       const next = await api.setDefaultConnection(name);
       onConfigChange(next);
-      onNotify('ok', `已将「${name}」设为默认连接`);
+      onNotify('ok', `已将「${name}」设为 ${activeMeta.label} 默认连接`);
     } catch (e) {
       onNotify('err', String(e));
     }
@@ -84,7 +101,7 @@ export function ConnectionsView({ config, onConfigChange, onNotify }: Props) {
         <div>
           <h1 className="page-title">数据库连接管理</h1>
           <p className="page-desc">
-            支持多套 MySQL 与 StarRocks 只读连接，MCP 查询未指定连接名时自动使用默认库
+            MySQL 与 StarRocks 分组管理，各自可设置独立默认连接；AI 查询时说“查 MySQL”或“查 StarRocks”自动走对应默认库
           </p>
         </div>
         <div className="toolbar">
@@ -93,48 +110,78 @@ export function ConnectionsView({ config, onConfigChange, onNotify }: Props) {
             <input
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="搜索连接名、地址或库名..."
+              placeholder={`搜索 ${activeMeta.label} 连接...`}
             />
           </div>
-          <button className="btn btn-primary" onClick={() => setModalState({ mode: 'add' })}>
+          <button
+            className="btn btn-primary"
+            onClick={() => setModalState({ mode: 'add', defaultType: activeType })}
+          >
             <Plus size={15} />
-            新增连接
+            新增 {activeMeta.label} 连接
           </button>
         </div>
+      </div>
+
+      <div className="db-type-tabs">
+        {DB_TABS.map((t) => {
+          const isActive = activeType === t.type;
+          const defName = config?.defaultConnections?.[t.type];
+          return (
+            <button
+              key={t.type}
+              type="button"
+              className={`db-type-tab ${t.dotClass} ${isActive ? 'active' : ''}`}
+              onClick={() => setActiveType(t.type)}
+            >
+              <div className="db-type-tab-top">
+                <span className={`db-dot ${t.dotClass}`} />
+                <span className="db-type-tab-title">{t.label}</span>
+                <span className="nav-badge">{counts[t.type]}</span>
+              </div>
+              <div className="db-type-tab-sub">
+                {defName ? `默认：${defName}` : '尚未设置默认连接'}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {list.length === 0 ? (
         <div className="empty-state">
           <Database size={36} color="#94a3b8" />
-          <h3>{keyword ? '未找到匹配的连接' : '还没有配置任何数据库连接'}</h3>
+          <h3>{keyword ? `未找到匹配的 ${activeMeta.label} 连接` : `还没有配置 ${activeMeta.label} 连接`}</h3>
           <p>
             {keyword
               ? '请更换搜索关键字，或清空筛选条件查看全部连接。'
-              : '添加一个 MySQL 或 StarRocks 只读账号，即可在 Cursor、Antigravity、Codex 等客户端中使用。'}
+              : `添加一个 ${activeMeta.label} 只读账号并设为默认，即可在 AI 客户端中直接通过“查 ${activeMeta.label}”使用。`}
           </p>
           {!keyword && (
-            <button className="btn btn-primary" onClick={() => setModalState({ mode: 'add' })}>
+            <button
+              className="btn btn-primary"
+              onClick={() => setModalState({ mode: 'add', defaultType: activeType })}
+            >
               <Plus size={15} />
-              新增第一个连接
+              新增第一个 {activeMeta.label} 连接
             </button>
           )}
         </div>
       ) : (
         <div className="card-grid">
           {list.map((c) => {
-            const isDefault = config?.defaultConnection === c.name;
+            const isTypeDefault = typeDefaultName === c.name;
             return (
-              <div key={c.name} className={`conn-card ${isDefault ? 'is-default' : ''}`}>
+              <div key={c.name} className={`conn-card ${isTypeDefault ? 'is-default' : ''}`}>
                 <div className="conn-head">
                   <div className="conn-name-row">
                     <span className="conn-name">{c.name}</span>
                     <span className={`badge ${c.type === 'starrocks' ? 'badge-starrocks' : 'badge-mysql'}`}>
                       {c.type === 'starrocks' ? 'StarRocks' : 'MySQL'}
                     </span>
-                    {isDefault && (
+                    {isTypeDefault && (
                       <span className="badge badge-default">
                         <Star size={11} />
-                        默认
+                        {activeMeta.label} 默认
                       </span>
                     )}
                   </div>
@@ -151,7 +198,7 @@ export function ConnectionsView({ config, onConfigChange, onNotify }: Props) {
                 </div>
 
                 <div className="conn-actions">
-                  {!isDefault && (
+                  {!isTypeDefault && (
                     <button className="btn btn-sm" onClick={() => handleSetDefault(c.name)}>
                       <Star size={13} />
                       设为默认
@@ -188,9 +235,11 @@ export function ConnectionsView({ config, onConfigChange, onNotify }: Props) {
         <ConnectionModal
           mode={modalState.mode}
           initial={modalState.conn}
+          defaultType={modalState.defaultType}
           onClose={() => setModalState(null)}
-          onSaved={(next, msg) => {
+          onSaved={(next, savedType, msg) => {
             onConfigChange(next);
+            setActiveType(savedType);
             setModalState(null);
             onNotify('ok', msg);
           }}

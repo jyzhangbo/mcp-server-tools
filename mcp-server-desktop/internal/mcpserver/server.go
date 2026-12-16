@@ -15,7 +15,7 @@ import (
 )
 
 type dbResolver interface {
-	Get(connectionName string) (db.Database, string, error)
+	Get(connectionName string, dbType config.DBType) (db.Database, string, error)
 }
 
 type Service struct {
@@ -41,41 +41,48 @@ func newWithResolver(store *config.Store, resolver dbResolver, ring *logs.Ring) 
 }
 
 type connectionItem struct {
-	Name      string        `json:"name"`
-	Type      config.DBType `json:"type"`
-	Database  string        `json:"database"`
-	Remark    string        `json:"remark"`
-	IsDefault bool          `json:"isDefault"`
+	Name          string        `json:"name"`
+	Type          config.DBType `json:"type"`
+	Database      string        `json:"database"`
+	Remark        string        `json:"remark"`
+	IsDefault     bool          `json:"isDefault"`
+	IsTypeDefault bool          `json:"isTypeDefault"`
 }
 
 type listConnectionsOut struct {
-	DefaultConnection string           `json:"defaultConnection"`
-	Connections       []connectionItem `json:"connections"`
+	DefaultConnection  string                   `json:"defaultConnection"`
+	DefaultConnections map[config.DBType]string `json:"defaultConnections"`
+	Connections        []connectionItem         `json:"connections"`
 }
 
 type connOnlyIn struct {
-	Connection string `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时使用默认连接"`
+	Connection string        `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时按 dbType 使用对应类型默认连接，均省略时使用全局默认连接"`
+	DBType     config.DBType `json:"dbType,omitempty" jsonschema:"可选，数据库类型（mysql 或 starrocks）；未指定 connection 时使用该类型的默认连接"`
 }
 
 type listTablesIn struct {
-	Connection string `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时使用默认连接"`
-	Keyword    string `json:"keyword,omitempty" jsonschema:"可选，表名子串过滤条件"`
+	Connection string        `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时按 dbType 使用对应类型默认连接"`
+	DBType     config.DBType `json:"dbType,omitempty" jsonschema:"可选，数据库类型（mysql 或 starrocks）；未指定 connection 时使用该类型的默认连接"`
+	Keyword    string        `json:"keyword,omitempty" jsonschema:"可选，表名子串过滤条件"`
 }
 
 type tableNameIn struct {
-	Connection string `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时使用默认连接"`
-	TableName  string `json:"tableName" jsonschema:"目标表名"`
+	Connection string        `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时按 dbType 使用对应类型默认连接"`
+	DBType     config.DBType `json:"dbType,omitempty" jsonschema:"可选，数据库类型（mysql 或 starrocks）；未指定 connection 时使用该类型的默认连接"`
+	TableName  string        `json:"tableName" jsonschema:"目标表名"`
 }
 
 type queryIn struct {
-	Connection string `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时使用默认连接"`
-	SQL        string `json:"sql" jsonschema:"单条只读 SELECT 查询语句"`
-	Limit      int    `json:"limit,omitempty" jsonschema:"最大返回行数，1 到 1000，默认 100"`
+	Connection string        `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时按 dbType 使用对应类型默认连接"`
+	DBType     config.DBType `json:"dbType,omitempty" jsonschema:"可选，数据库类型（mysql 或 starrocks）；未指定 connection 时使用该类型的默认连接"`
+	SQL        string        `json:"sql" jsonschema:"单条只读 SELECT 查询语句"`
+	Limit      int           `json:"limit,omitempty" jsonschema:"最大返回行数，1 到 1000，默认 100"`
 }
 
 type explainIn struct {
-	Connection string `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时使用默认连接"`
-	SQL        string `json:"sql" jsonschema:"单条只读 SELECT 查询语句"`
+	Connection string        `json:"connection,omitempty" jsonschema:"可选，连接名称；省略时按 dbType 使用对应类型默认连接"`
+	DBType     config.DBType `json:"dbType,omitempty" jsonschema:"可选，数据库类型（mysql 或 starrocks）；未指定 connection 时使用该类型的默认连接"`
+	SQL        string        `json:"sql" jsonschema:"单条只读 SELECT 查询语句"`
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -145,28 +152,34 @@ func (s *Service) NewMCPServer(reloadOnCall bool) *mcp.Server {
 		items := make([]connectionItem, 0, len(snap.Connections))
 		for _, c := range snap.Connections {
 			items = append(items, connectionItem{
-				Name:      c.Name,
-				Type:      c.Type,
-				Database:  c.Database,
-				Remark:    c.Remark,
-				IsDefault: c.Name == snap.DefaultConnection,
+				Name:          c.Name,
+				Type:          c.Type,
+				Database:      c.Database,
+				Remark:        c.Remark,
+				IsDefault:     c.Name == snap.DefaultConnection,
+				IsTypeDefault: snap.DefaultConnections[c.Type] == c.Name,
 			})
 		}
 		out := listConnectionsOut{
-			DefaultConnection: snap.DefaultConnection,
-			Connections:       items,
+			DefaultConnection:  snap.DefaultConnection,
+			DefaultConnections: snap.DefaultConnections,
+			Connections:        items,
 		}
 		s.record("-", "list_connections", start, nil, fmt.Sprintf("返回 %d 个连接", len(items)))
 		res, err := jsonResult(out)
 		return res, nil, err
 	})
 
-	runDBTool := func(ctx context.Context, toolName, connReq string, fn func(db.Database) (*db.DataResult, error)) (*mcp.CallToolResult, any, error) {
+	runDBTool := func(ctx context.Context, toolName, connReq string, dbType config.DBType, fn func(db.Database) (*db.DataResult, error)) (*mcp.CallToolResult, any, error) {
 		start := time.Now()
 		maybeReload()
-		database, resolvedName, err := s.resolver.Get(connReq)
+		database, resolvedName, err := s.resolver.Get(connReq, dbType)
 		if err != nil {
-			s.record(connReq, toolName, start, err, "")
+			label := connReq
+			if label == "" && dbType != "" {
+				label = string(dbType) + "(默认)"
+			}
+			s.record(label, toolName, start, err, "")
 			return errorResult(err), nil, nil
 		}
 		data, err := fn(database)
@@ -182,10 +195,10 @@ func (s *Service) NewMCPServer(reloadOnCall bool) *mcp.Server {
 	// 2. test_connection
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "test_connection",
-		Description: "测试指定连接或默认连接的数据库连通性，返回当前库名与版本",
+		Description: "测试指定连接、指定类型默认连接（dbType: mysql/starrocks）或全局默认连接的数据库连通性",
 		Annotations: annotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in connOnlyIn) (*mcp.CallToolResult, any, error) {
-		return runDBTool(ctx, "test_connection", in.Connection, func(d db.Database) (*db.DataResult, error) {
+		return runDBTool(ctx, "test_connection", in.Connection, in.DBType, func(d db.Database) (*db.DataResult, error) {
 			return d.TestConnection(ctx)
 		})
 	})
@@ -193,10 +206,10 @@ func (s *Service) NewMCPServer(reloadOnCall bool) *mcp.Server {
 	// 3. list_tables
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_tables",
-		Description: "列出当前数据库中的表、视图及注释，可按 keyword 过滤表名",
+		Description: "列出数据库中的表、视图及注释；可按 connection 指定连接名，或按 dbType（mysql/starrocks）走对应类型默认库",
 		Annotations: annotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in listTablesIn) (*mcp.CallToolResult, any, error) {
-		return runDBTool(ctx, "list_tables", in.Connection, func(d db.Database) (*db.DataResult, error) {
+		return runDBTool(ctx, "list_tables", in.Connection, in.DBType, func(d db.Database) (*db.DataResult, error) {
 			return d.ListTables(ctx, in.Keyword)
 		})
 	})
@@ -204,10 +217,10 @@ func (s *Service) NewMCPServer(reloadOnCall bool) *mcp.Server {
 	// 4. describe_table
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "describe_table",
-		Description: "查看指定表的字段类型、可空性、默认值、键与注释",
+		Description: "查看指定表的字段类型、可空性、默认值、键与注释；支持 connection 或 dbType（mysql/starrocks）路由",
 		Annotations: annotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in tableNameIn) (*mcp.CallToolResult, any, error) {
-		return runDBTool(ctx, "describe_table", in.Connection, func(d db.Database) (*db.DataResult, error) {
+		return runDBTool(ctx, "describe_table", in.Connection, in.DBType, func(d db.Database) (*db.DataResult, error) {
 			return d.DescribeTable(ctx, in.TableName)
 		})
 	})
@@ -215,10 +228,10 @@ func (s *Service) NewMCPServer(reloadOnCall bool) *mcp.Server {
 	// 5. list_indexes
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_indexes",
-		Description: "查看指定表的索引定义（兼容 MySQL 与 StarRocks）",
+		Description: "查看指定表的索引定义（兼容 MySQL 与 StarRocks）；支持 connection 或 dbType 路由",
 		Annotations: annotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in tableNameIn) (*mcp.CallToolResult, any, error) {
-		return runDBTool(ctx, "list_indexes", in.Connection, func(d db.Database) (*db.DataResult, error) {
+		return runDBTool(ctx, "list_indexes", in.Connection, in.DBType, func(d db.Database) (*db.DataResult, error) {
 			return d.ListIndexes(ctx, in.TableName)
 		})
 	})
@@ -226,10 +239,10 @@ func (s *Service) NewMCPServer(reloadOnCall bool) *mcp.Server {
 	// 6. query
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "query",
-		Description: "执行单条只读 SELECT 查询，默认最多返回 100 行（上限 1000 行）",
+		Description: "执行单条只读 SELECT 查询（默认 100 行，上限 1000 行）；传 connection 指定连接名，传 dbType（mysql/starrocks）走该类型默认连接",
 		Annotations: annotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in queryIn) (*mcp.CallToolResult, any, error) {
-		return runDBTool(ctx, "query", in.Connection, func(d db.Database) (*db.DataResult, error) {
+		return runDBTool(ctx, "query", in.Connection, in.DBType, func(d db.Database) (*db.DataResult, error) {
 			return d.Query(ctx, in.SQL, in.Limit)
 		})
 	})
@@ -237,10 +250,10 @@ func (s *Service) NewMCPServer(reloadOnCall bool) *mcp.Server {
 	// 7. explain
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "explain",
-		Description: "查看单条只读 SELECT 语句的执行计划",
+		Description: "查看单条只读 SELECT 语句的执行计划；支持 connection 或 dbType（mysql/starrocks）路由",
 		Annotations: annotations,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in explainIn) (*mcp.CallToolResult, any, error) {
-		return runDBTool(ctx, "explain", in.Connection, func(d db.Database) (*db.DataResult, error) {
+		return runDBTool(ctx, "explain", in.Connection, in.DBType, func(d db.Database) (*db.DataResult, error) {
 			return d.Explain(ctx, in.SQL)
 		})
 	})

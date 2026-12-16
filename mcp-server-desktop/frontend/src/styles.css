@@ -641,3 +641,75 @@ html, body, #root {
   background: #991b1b;
   color: #fff;
 }
+
+.db-type-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 280px));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.db-type-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.db-type-tab:hover {
+  border-color: var(--border-strong);
+}
+
+.db-type-tab.mysql.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.16);
+}
+
+.db-type-tab.starrocks.active {
+  border-color: var(--sr);
+  background: var(--sr-soft);
+  box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.16);
+}
+
+.db-type-tab-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.db-type-tab-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.db-type-tab-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.db-dot.mysql {
+  background: var(--primary);
+}
+
+.db-dot.starrocks {
+  background: var(--sr);
+}

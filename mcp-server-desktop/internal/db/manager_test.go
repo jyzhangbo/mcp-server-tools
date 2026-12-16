@@ -221,10 +221,10 @@ func TestPoolManagerEvictsOnConfigChange(t *testing.T) {
 		return &fakeCloseDB{onClose: func() { closed++ }}, nil
 	})
 
-	if _, name, err := mgr.Get(""); err != nil || name != "db1" {
+	if _, name, err := mgr.Get("", ""); err != nil || name != "db1" {
 		t.Fatalf("first Get failed: name=%q err=%v", name, err)
 	}
-	if _, _, err := mgr.Get("db1"); err != nil {
+	if _, _, err := mgr.Get("db1", ""); err != nil {
 		t.Fatalf("second Get failed: %v", err)
 	}
 	if created != 1 {
@@ -236,7 +236,7 @@ func TestPoolManagerEvictsOnConfigChange(t *testing.T) {
 		t.Fatalf("expected evicted pool closed=1, got %d", closed)
 	}
 
-	if _, _, err := mgr.Get("db1"); err != nil {
+	if _, _, err := mgr.Get("db1", ""); err != nil {
 		t.Fatalf("third Get failed: %v", err)
 	}
 	if created != 2 {

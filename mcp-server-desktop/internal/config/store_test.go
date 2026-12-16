@@ -75,7 +75,7 @@ func TestStoreEditPreservesPasswordWhenEmpty(t *testing.T) {
 		t.Fatalf("edit UpsertConnection failed: %v", err)
 	}
 
-	conn, pwd, err := store.ResolveConnection("prod-mysql")
+	conn, pwd, err := store.ResolveConnection("prod-mysql", "")
 	if err != nil {
 		t.Fatalf("ResolveConnection failed: %v", err)
 	}
@@ -178,5 +178,73 @@ func TestStoreReloadIfChanged(t *testing.T) {
 	}
 	if len(store2.Snapshot().Connections) != 2 {
 		t.Fatalf("expected 2 connections after reload, got %d", len(store2.Snapshot().Connections))
+	}
+}
+
+func TestStorePerTypeDefaults(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	store, err := NewStore(cfgPath)
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+
+	_, err = store.UpsertConnection(ConnectionInput{
+		Name: "m1", Type: DBTypeMySQL, Host: "127.0.0.1", Database: "sales", Username: "u", Password: "p",
+	})
+	if err != nil {
+		t.Fatalf("upsert m1: %v", err)
+	}
+	_, err = store.UpsertConnection(ConnectionInput{
+		Name: "m2", Type: DBTypeMySQL, Host: "127.0.0.1", Database: "crm", Username: "u", Password: "p",
+	})
+	if err != nil {
+		t.Fatalf("upsert m2: %v", err)
+	}
+	_, err = store.UpsertConnection(ConnectionInput{
+		Name: "sr1", Type: DBTypeStarRocks, Host: "127.0.0.1", Database: "bi", Username: "u", Password: "p",
+	})
+	if err != nil {
+		t.Fatalf("upsert sr1: %v", err)
+	}
+	cfg, err := store.UpsertConnection(ConnectionInput{
+		Name: "sr2", Type: DBTypeStarRocks, Host: "127.0.0.1", Database: "dw", Username: "u", Password: "p",
+	})
+	if err != nil {
+		t.Fatalf("upsert sr2: %v", err)
+	}
+
+	if cfg.DefaultConnections[DBTypeMySQL] != "m1" {
+		t.Fatalf("expected mysql default m1, got %q", cfg.DefaultConnections[DBTypeMySQL])
+	}
+	if cfg.DefaultConnections[DBTypeStarRocks] != "sr1" {
+		t.Fatalf("expected starrocks default sr1, got %q", cfg.DefaultConnections[DBTypeStarRocks])
+	}
+
+	// Switch starrocks default to sr2; mysql default must remain m1
+	cfg, err = store.SetDefault("sr2")
+	if err != nil {
+		t.Fatalf("SetDefault sr2: %v", err)
+	}
+	if cfg.DefaultConnections[DBTypeMySQL] != "m1" || cfg.DefaultConnections[DBTypeStarRocks] != "sr2" {
+		t.Fatalf("unexpected per-type defaults: %+v", cfg.DefaultConnections)
+	}
+
+	// Resolve by dbType when name is empty
+	cMySQL, _, err := store.ResolveConnection("", DBTypeMySQL)
+	if err != nil || cMySQL.Name != "m1" {
+		t.Fatalf("expected resolve mysql -> m1, got %q err=%v", cMySQL.Name, err)
+	}
+	cSR, _, err := store.ResolveConnection("", DBTypeStarRocks)
+	if err != nil || cSR.Name != "sr2" {
+		t.Fatalf("expected resolve starrocks -> sr2, got %q err=%v", cSR.Name, err)
+	}
+
+	// Deleting sr2 promotes sr1 (same type), mysql stays m1
+	cfg, err = store.DeleteConnection("sr2")
+	if err != nil {
+		t.Fatalf("DeleteConnection sr2: %v", err)
+	}
+	if cfg.DefaultConnections[DBTypeStarRocks] != "sr1" || cfg.DefaultConnections[DBTypeMySQL] != "m1" {
+		t.Fatalf("unexpected defaults after delete sr2: %+v", cfg.DefaultConnections)
 	}
 }
